@@ -964,6 +964,14 @@ function letteringNow() {
         if (!state.target) buildTarget(hostMetrics());
         if (state.target) layout();
       }
+      if (state.done) {
+        if (!state.doneAt) state.doneAt = t;
+        if (t - state.doneAt > 1200) {
+          clearInterval(state.guardTimer);
+          state.guardTimer = null;
+          return;
+        }
+      }
       if (t - state.t0 > 90000) {
         clearInterval(state.guardTimer);
         state.guardTimer = null;

@@ -825,7 +825,9 @@ function checkOrientation() {
 //  VIEW / РАЗМЕРЫ
 // ============================================================
 function resize() {
-  var dpr = window.devicePixelRatio || 1;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var _pa = window.innerWidth * window.innerHeight * dpr * dpr;
+  if (_pa > 1100000) dpr = Math.max(1, Math.sqrt(1100000 / (window.innerWidth * window.innerHeight)));
   var vw = window.innerWidth;
   var vh = window.innerHeight;
   canvas.width = Math.floor(vw * dpr);
@@ -1931,8 +1933,8 @@ function render() {
   }
 
   drawField();
-  drawGoal('left');
-  drawGoal('right');
+  drawGoalFast('left');
+  drawGoalFast('right');
 
   if (state) {
     drawWalls();
@@ -1963,9 +1965,11 @@ function drawField() {
     var sx = (i * 431 + 77) % VW;
     var sy = (i * 173 + 41) % 280;
     var tw = 0.5 + 0.5 * Math.sin(now * (1.2 + (i % 4) * 0.4) + i * 1.7);
-    ctx.fillStyle = 'rgba(230,240,255,' + (0.05 + 0.25 * tw).toFixed(3) + ')';
+    ctx.globalAlpha = 0.05 + 0.25 * tw;
+    ctx.fillStyle = '#e6f0ff';
     ctx.fillRect(sx, sy, 2, 2);
   }
+  ctx.globalAlpha = 1;
 
   // угловые флаги
   drawCornerFlag(18, 1);
@@ -2064,6 +2068,54 @@ function drawGoal(side) {
   ctx.stroke();
 }
 
+function buildHeadSprite(p) {
+  var R = p.radius, cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  var c = cv.getContext('2d');
+  c.scale(256 / (R * 2), 256 / (R * 2));
+  c.translate(R, R);
+  c.beginPath(); c.arc(0, 0, R - 5, 0, Math.PI * 2); c.closePath(); c.clip();
+  var grad = c.createRadialGradient(-R * 0.4, -R * 0.4, 8, 0, 0, R * 1.15);
+  grad.addColorStop(0, p.color);
+  grad.addColorStop(1, p.color2);
+  c.fillStyle = grad;
+  c.fillRect(-R, -R, R * 2, R * 2);
+  if (p.imgReady && p.img) {
+    var sh = Math.min(p.img.width, p.img.height);
+    c.drawImage(p.img, (p.img.width - sh) / 2, (p.img.height - sh) / 2,
+      sh, sh, -R, -R, R * 2, R * 2);
+  } else {
+    c.fillStyle = '#FDB913';
+    c.font = 'bold ' + Math.round(R * 0.95) + 'px system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(p.name.charAt(0), 0, 4);
+  }
+  c.fillStyle = 'rgba(255,255,255,0.14)';
+  c.beginPath();
+  c.ellipse(-R * 0.25, -R * 0.5, R * 0.55, R * 0.28, -0.5, 0, Math.PI * 2);
+  c.fill();
+  p._sprite = cv;
+  p._spriteReady = !!p.imgReady;
+}
+var _goalCache = { left: null, right: null };
+function drawGoalFast(side) {
+  if (!_goalCache[side]) {
+    var mouthX = side === 'left' ? GOAL_DEPTH : VW - GOAL_DEPTH;
+    var x0 = mouthX - 190, y0 = GOAL_TOP - 60;
+    var cv = document.createElement('canvas');
+    cv.width = 380; cv.height = GOAL_HEIGHT + 120;
+    var c = cv.getContext('2d');
+    c.translate(-x0, -y0);
+    var saved = ctx;
+    ctx = c;
+    drawGoal(side);
+    ctx = saved;
+    _goalCache[side] = { cv: cv, x: x0, y: y0 };
+  }
+  var g = _goalCache[side];
+  ctx.drawImage(g.cv, g.x, g.y);
+}
 function drawWalls() {
   ['A', 'B'].forEach(function (team) {
     var t = state.walls[team];
@@ -2154,54 +2206,9 @@ function drawPlayer(p) {
   ctx.fillStyle = p.color;
   ctx.fill();
 
-  // контент головы (клип)
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(0, 0, p.radius - 5, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-
-  var grad = ctx.createRadialGradient(
-    -p.radius * 0.4, -p.radius * 0.4, 8,
-    0, 0, p.radius * 1.15
-  );
-  grad.addColorStop(0, p.color);
-  grad.addColorStop(1, p.color2);
-  ctx.fillStyle = grad;
-  ctx.fillRect(-p.radius, -p.radius, p.radius * 2, p.radius * 2);
-
-  if (p.imgReady && p.img) {
-    var aspect = p.img.width / p.img.height;
-    var sxs, sys, sw, sh;
-    if (aspect > 1) {
-      sh = p.img.height;
-      sw = sh;
-      sxs = (p.img.width - sw) / 2;
-      sys = 0;
-    } else {
-      sw = p.img.width;
-      sh = sw;
-      sxs = 0;
-      sys = (p.img.height - sh) / 2;
-    }
-    ctx.drawImage(p.img, sxs, sys, sw, sh,
-      -p.radius, -p.radius, p.radius * 2, p.radius * 2);
-  } else {
-    ctx.fillStyle = '#FDB913';
-    ctx.font = 'bold ' + Math.round(p.radius * 0.95) + 'px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(p.name.charAt(0), 0, 4);
-  }
-
-  // блик сверху
-  ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.beginPath();
-  ctx.ellipse(-p.radius * 0.25, -p.radius * 0.5,
-    p.radius * 0.55, p.radius * 0.28, -0.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore(); // клип
+  // контент головы: спрайт (клип+градиент+картинка) собирается один раз
+  if (!p._sprite || p._spriteReady !== !!p.imgReady) buildHeadSprite(p);
+  if (p._sprite) ctx.drawImage(p._sprite, -p.radius, -p.radius, p.radius * 2, p.radius * 2);
 
   // ободок
   ctx.strokeStyle = p.frozen > 0 ? '#bfe9ff' : p.accent;
@@ -2792,15 +2799,20 @@ function drawParticles() {
   }
 }
 
+var _vigCanvas = null;
 function drawVignette() {
-  var g = ctx.createRadialGradient(
-    VW / 2, VH / 2, VH * 0.35,
-    VW / 2, VH / 2, VH * 0.9
-  );
-  g.addColorStop(0, 'rgba(0,0,0,0)');
-  g.addColorStop(1, 'rgba(0,0,0,0.35)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, VW, VH);
+  if (!_vigCanvas) {
+    _vigCanvas = document.createElement('canvas');
+    _vigCanvas.width = 240;
+    _vigCanvas.height = 120;
+    var vc = _vigCanvas.getContext('2d');
+    var g = vc.createRadialGradient(120, 60, 42, 120, 60, 108);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, 'rgba(0,0,0,0.35)');
+    vc.fillStyle = g;
+    vc.fillRect(0, 0, 240, 120);
+  }
+  ctx.drawImage(_vigCanvas, 0, 0, VW, VH);
 }
 
 // ============================================================
@@ -2808,6 +2820,7 @@ function drawVignette() {
 // ============================================================
 var lastT = 0;
 var acc = 0;
+var lastRender = 0;
 
 function loop(ts) {
   var dt = (ts - lastT) / 1000;
@@ -2825,7 +2838,8 @@ function loop(ts) {
     if (steps >= 5) { acc = 0; break; }
   }
 
-  render();
+  var idle = !state || state.paused || state.phase === 'setup' || state.phase === 'win' || state.phase === 'lose';
+  if ((!idle && ts - lastRender >= 15) || ts - lastRender > 120) { render(); lastRender = ts; }
   requestAnimationFrame(loop);
 }
 

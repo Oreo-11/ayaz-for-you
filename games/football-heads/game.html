@@ -77,8 +77,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#001028;
   background:linear-gradient(160deg,rgba(0,77,152,.6),rgba(165,0,68,.45));
   box-shadow:0 0 14px rgba(253,185,19,.4)}
 .ab-icon{font-size:23px;line-height:1.1}
+.ab-icon img{width:30px;height:30px;object-fit:contain;display:block}
 .ab-name{font-size:11px;font-weight:700;color:#FDB913;text-align:center;line-height:1.15}
 .ab-desc{font-size:9.5px;opacity:.75;line-height:1.25;text-align:center}
+.ability-demo{margin-top:8px;width:100%;display:flex;flex-direction:column;gap:6px}
+.ability-demo canvas{width:100%;display:block;border-radius:10px;background:rgba(0,16,40,.55);border:2px solid rgba(253,185,19,.22)}
+.ability-demo-desc{font-size:11px;color:#cfe3ff;text-align:center;line-height:1.3;min-height:28px}
 
 .hint{font-size:12px;opacity:.7;margin-top:10px;max-width:560px;text-align:center;line-height:1.5}
 .stats-line{font-size:13px;color:#cfe3ff;margin-top:8px;letter-spacing:.5px;line-height:1.6}
@@ -141,15 +145,28 @@ html,body{width:100%;height:100%;overflow:hidden;background:#001028;
             <button type="button" class="diff-btn" data-diff="hard">Сложно</button>
           </div>
         </div>
+        <div class="diff-row">
+          <span>Скорость мяча:</span>
+          <div class="diff-btns" id="speedBtns">
+            <button type="button" class="diff-btn" data-speed="low">Низкая</button>
+            <button type="button" class="diff-btn selected" data-speed="normal">Средняя</button>
+            <button type="button" class="diff-btn" data-speed="high">Высокая</button>
+          </div>
+        </div>
       </div>
 
       <div class="panel">
         <div class="panel-title">🌟 Супер-способность</div>
         <div class="ability-grid" id="abilityGrid"></div>
+        <div class="ability-demo" id="abilityDemo">
+          <canvas id="abilityDemoCanvas" width="640" height="240"></canvas>
+          <div class="ability-demo-desc" id="abilityDemoDesc"></div>
+        </div>
       </div>
     </div>
 
     <button class="btn" id="startBtn">Начать матч</button>
+    <button class="btn secondary" id="skipBtn">Пропустить матч</button>
     <p class="hint">◀ ▶ — бег · ⬆ — прыжок · 💥 — удар · ⚡ — супер-приём (копит заряд)<br>P — пауза · M — звук</p>
   </div>
 </div>
@@ -166,6 +183,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#001028;
   <p id="winScore" class="accent"></p>
   <p id="winText">Ты обыграл соперника!</p>
   <p id="winStats" class="stats-line"></p>
+  <button class="btn secondary" id="winMenuBtn">В меню</button>
 </div>
 
 <div class="overlay" id="loseOverlay">
@@ -217,21 +235,21 @@ var SUPER_BASE_RATE = 0.02;        // в секунду
 var SUPER_KICK_GAIN = 0.03;        // за удар по мячу
 var SUPER_TOUCH_GAIN = 0.015;      // за касание головой
 var SUPER_GOAL_GAIN = 0.28;        // забившей команде
-var SUPER_CONCEDE_GAIN = 0.14;     // пропустившей
+var SUPER_CONCEDE_GAIN = 0.40;     // пропустившей
 
 // способности
-var WALL_HEIGHT = 190;
-var WALL_WIDTH = 26;
-var WALL_DURATION = 3.5;
+var WALL_HEIGHT = 250;
+var WALL_WIDTH = 30;
+var WALL_DURATION = 5;
 var WALL_OFFSET = 46;
-var DASH_DURATION = 3.5;
-var DASH_SPEED_MULT = 1.45;
-var DASH_JUMP_MULT = 1.12;
-var FREEZE_TIME = 1.5;
+var DASH_DURATION = 5;
+var DASH_SPEED_MULT = 1.7;
+var DASH_JUMP_MULT = 1.25;
+var FREEZE_TIME = 2.5;
 var TP_DIST = 380;
-var HOMING_TIME = 1.6;
-var HOMING_TURN = 0.11;
-var HOMING_SPEED = 38;
+var HOMING_TIME = 2.2;
+var HOMING_TURN = 0.16;
+var HOMING_SPEED = 44;
 var GHOST_TIME = 0.45;
 
 // шаг физики
@@ -255,6 +273,11 @@ var DIFFICULTY = {
 };
 
 // ============================================================
+//  СКОРОСТЬ МЯЧА
+// ============================================================
+var BALL_SPEED_MULT = { low: 0.8, normal: 1, high: 1.2 };
+function ballMul() { return BALL_SPEED_MULT[config.ballSpeed] || 1; }
+// ============================================================
 //  СПОСОБНОСТИ (супер-приёмы)
 // ============================================================
 var ABILITIES = {
@@ -264,12 +287,13 @@ var ABILITIES = {
     name: 'Ракета',
     icon: '⚡',
     color: '#FDB913',
-    short: 'Мощный удар в угол ворот',
+    short: 'Мощный удар в девятку — мяч летит быстрее всех',
+    img: 'ab-rocket.png',
     canUse: function (p) {
       return ballDistanceTo(p) < 420;
     },
     use: function (p) {
-      doShot(p, 50, 0.26, 'rocket');
+      doShot(p, 78, 0.14, 'rocket');
       sfx('super');
       say('super');
     }
@@ -280,26 +304,24 @@ var ABILITIES = {
     name: 'Ледяной выстрел',
     icon: '❄️',
     color: '#8fd8ff',
-    short: 'Морозит соперников рядом с мячом',
+    short: 'Замораживает всех соперников на 2.5 сек',
+    img: 'ab-ice.png',
     canUse: function (p) {
       return ballDistanceTo(p) < 400;
     },
     use: function (p) {
-      doShot(p, 44, 0.30, 'ice');
-      var b = state.ball;
+      doShot(p, 62, 0.20, 'ice');
       state.players.forEach(function (q) {
         if (q.team !== p.team) {
-          var d = Math.hypot(q.x - b.x, q.y - b.y);
-          if (d < 320 && q.frozen <= 0) {
-            q.frozen = FREEZE_TIME;
-            q.vx = 0;
-            spawnEffect('freeze', q.x, q.y);
-          }
+          q.frozen = FREEZE_TIME;
+          q.vx = 0;
+          q.vy = 0;
+          spawnEffect('freeze', q.x, q.y);
         }
       });
       sfx('ice');
       say('freeze');
-      addShake(5, 0.25);
+      addShake(6, 0.3);
     }
   },
 
@@ -308,31 +330,29 @@ var ABILITIES = {
     name: 'Телепорт',
     icon: '🌀',
     color: '#c39bff',
-    short: 'Переносит мяч к воротам соперника',
+    short: 'Переносит мяч прямо к воротам соперника',
+    img: 'ab-teleport.png',
     canUse: function (p) {
       return ballDistanceTo(p) < 460;
     },
     use: function (p) {
       var b = state.ball;
       var dir = p.side === 'left' ? 1 : -1;
-      var goalX = dir > 0 ? VW - GOAL_DEPTH - 16 : GOAL_DEPTH + 16;
-      var goalY = GOAL_TOP + GOAL_HEIGHT * 0.4;
-      var ang = Math.atan2(goalY - b.y, goalX - b.x);
-      var nx = Math.cos(ang), ny = Math.sin(ang);
+      var goalX = dir > 0 ? VW - GOAL_DEPTH - 12 : GOAL_DEPTH + 12;
       spawnEffect('tpFrom', b.x, b.y);
-      b.x = clamp(b.x + nx * TP_DIST, 60, VW - 60);
-      b.y = clamp(b.y + ny * TP_DIST, 40, GROUND_Y - 40);
-      b.vx = nx * 30;
-      b.vy = ny * 30;
+      b.x = goalX - dir * 300;
+      b.y = GOAL_TOP + GOAL_HEIGHT * 0.42;
+      b.vx = dir * 34 * ballMul();
+      b.vy = -3;
       b.ghost = GHOST_TIME;
       b.superTeam = p.team;
-      b.superTimer = 1.0;
+      b.superTimer = 1.2;
       b.superType = 'tp';
       b.lastTouch = p;
       spawnEffect('tpTo', b.x, b.y);
       sfx('tp');
       say('tp');
-      addShake(5, 0.25);
+      addShake(6, 0.3);
     }
   },
 
@@ -341,7 +361,8 @@ var ABILITIES = {
     name: 'Магнит',
     icon: '🧲',
     color: '#ff9de2',
-    short: 'Мяч сам летит в ворота',
+    short: 'Мяч сам закручивается в ворота',
+    img: 'ab-magnet.png',
     canUse: function (p) {
       return ballDistanceTo(p) < 750;
     },
@@ -349,7 +370,7 @@ var ABILITIES = {
       var b = state.ball;
       var dir = p.side === 'left' ? 1 : -1;
       var goalX = dir > 0 ? VW - GOAL_DEPTH - 16 : GOAL_DEPTH + 16;
-      var goalY = GOAL_TOP + GOAL_HEIGHT * 0.45;
+      var goalY = GOAL_TOP + GOAL_HEIGHT * 0.28;
       var ang = Math.atan2(goalY - b.y, goalX - b.x);
       b.vx = Math.cos(ang) * HOMING_SPEED;
       b.vy = Math.sin(ang) * HOMING_SPEED;
@@ -369,7 +390,8 @@ var ABILITIES = {
     name: 'Стена',
     icon: '🛡️',
     color: '#7fd6a0',
-    short: 'Заслон у твоих ворот на 3.5 сек',
+    short: 'Непробиваемый заслон у твоих ворот на 5 сек',
+    img: 'ab-wall.png',
     canUse: function (p) {
       return state.walls[p.team] <= 0;
     },
@@ -388,7 +410,8 @@ var ABILITIES = {
     name: 'Турбо',
     icon: '🚀',
     color: '#ffb36b',
-    short: 'Скорость и прыжок выше на 3.5 сек',
+    short: 'Скорость и прыжок выше на 5 сек',
+    img: 'ab-dash.png',
     canUse: function (p) {
       return p.dashTimer <= 0;
     },
@@ -401,6 +424,17 @@ var ABILITIES = {
   }
 };
 
+// ============================================================
+//  КАРТИНКИ СПОСОБНОСТЕЙ
+// ============================================================
+var abilityImgs = {};
+(function loadAbilityImgs() {
+  Object.keys(ABILITIES).forEach(function (id) {
+    var im = new Image();
+    im.onload = function () { abilityImgs[id] = im; };
+    im.src = ABILITIES[id].img;
+  });
+})();
 // ============================================================
 //  СЦЕНАРИИ
 // ============================================================
@@ -532,7 +566,7 @@ var canvas = document.getElementById('game');
 var ctx = canvas.getContext('2d');
 var state = null;
 var view = { scale: 1, offX: 0, offY: 0, dpr: 1, vw: 0, vh: 0 };
-var config = { scenario: 'academy', target: 5, difficulty: 'normal', ability: 'rocket' };
+var config = { scenario: 'academy', target: 5, difficulty: 'normal', ability: 'rocket', ballSpeed: 'normal' };
 var bgCanvas = null;
 var now = 0;
 
@@ -555,6 +589,9 @@ var winStats = document.getElementById('winStats');
 var loseStats = document.getElementById('loseStats');
 var abilityGrid = document.getElementById('abilityGrid');
 var diffBtns = document.getElementById('diffBtns');
+var speedBtns = document.getElementById('speedBtns');
+var skipBtn = document.getElementById('skipBtn');
+var winMenuBtn = document.getElementById('winMenuBtn');
 var muteBtn = document.getElementById('muteBtn');
 
 var abilityCards = {};
@@ -743,6 +780,159 @@ function toggleMute() {
 // ============================================================
 //  UI: стартовый экран, меню способностей, сложность
 // ============================================================
+var DEMO_W = 640, DEMO_H = 240;
+var DEMOS = {};
+function demoBall(c, x, y, r) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = '#fff'; c.fill();
+  c.lineWidth = 2.5; c.strokeStyle = '#0a1a2c'; c.stroke();
+  c.beginPath(); c.arc(x, y, r * 0.4, 0, Math.PI * 2);
+  c.fillStyle = '#16202e'; c.fill();
+}
+function demoHead(c, x, y, r, col) {
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+  c.fillStyle = col; c.fill();
+  c.lineWidth = 4; c.strokeStyle = '#FDB913'; c.stroke();
+  c.fillStyle = '#001028';
+  c.beginPath(); c.arc(x - r * 0.3, y - r * 0.12, r * 0.1, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(x + r * 0.3, y - r * 0.12, r * 0.1, 0, Math.PI * 2); c.fill();
+}
+function drawDemoField(c) {
+  var W = DEMO_W, H = DEMO_H;
+  c.fillStyle = 'rgba(20,100,64,0.45)';
+  c.fillRect(0, 196, W, 44);
+  c.strokeStyle = 'rgba(253,185,19,0.35)'; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(0, 196); c.lineTo(W, 196); c.stroke();
+  c.strokeStyle = '#FDB913'; c.lineWidth = 5;
+  c.strokeRect(W - 70, 70, 58, 126);
+  c.lineWidth = 1; c.strokeStyle = 'rgba(253,185,19,0.25)';
+  for (var i = 1; i < 5; i++) {
+    c.beginPath(); c.moveTo(W - 70 + i * 11.6, 70);
+    c.lineTo(W - 70 + i * 11.6, 196); c.stroke();
+  }
+  for (var j = 1; j < 5; j++) {
+    c.beginPath(); c.moveTo(W - 70, 70 + j * 25);
+    c.lineTo(W - 12, 70 + j * 25); c.stroke();
+  }
+}
+var DEMO_CFG = {
+  rocket: { col: '#FDB913', mode: 0, dur: 1.8 },
+  ice: { col: '#8fd8ff', mode: 1, dur: 2.4 },
+  teleport: { col: '#c39bff', mode: 2, dur: 2.2 },
+  magnet: { col: '#ff9de2', mode: 3, dur: 2.2 },
+  wall: { col: '#7fd6a0', mode: 4, dur: 2.4 },
+  dash: { col: '#ffb36b', mode: 5, dur: 1.6 }
+};
+function demoPlayerHead(c, x, y, r) {
+  var h = null;
+  if (state && state.players) state.players.forEach(function (p) { if (p.isPlayer) h = p; });
+  if (h && !h._sprite && typeof buildHeadSprite === 'function') { try { buildHeadSprite(h); } catch (e) {} }
+  if (h && h._sprite) {
+    c.save(); c.beginPath(); c.arc(x, y, r, 0, 6.3); c.clip();
+    c.drawImage(h._sprite, x - r, y - r, r * 2, r * 2); c.restore();
+    c.beginPath(); c.arc(x, y, r, 0, 6.3); c.lineWidth = 4; c.strokeStyle = '#FDB913'; c.stroke();
+  } else { demoHead(c, x, y, r, '#A50044'); }
+}
+var demoId = 'rocket', demoRaf = 0;
+function demoScene(c, t) {
+  var cf = DEMO_CFG[demoId] || DEMO_CFG.rocket;
+  var p = (t % cf.dur) / cf.dur;
+  drawDemoField(c);
+  var fn = DEMOS[cf.mode];
+  if (fn) fn(c, t, p, cf.col);
+}
+function demoFrame(ts) {
+  var cv = document.getElementById('abilityDemoCanvas');
+  if (!cv || !startOverlay || !startOverlay.classList.contains('show')) { demoRaf = 0; return; }
+  demoRaf = requestAnimationFrame(demoFrame);
+  var c = cv.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, DEMO_W, DEMO_H);
+  demoScene(c, ts / 1000);
+}
+function startAbilityDemo(id) {
+  if (id && DEMO_CFG[id]) demoId = id;
+  var d = document.getElementById('abilityDemoDesc');
+  var ab = ABILITIES[demoId];
+  if (d && ab) d.textContent = ab.name + ' — ' + ab.short;
+  if (!demoRaf) demoRaf = requestAnimationFrame(demoFrame);
+}
+DEMOS[0] = function (c, t, p, col) {
+  var q = Math.min(p / 0.6, 1);
+  var x = 120 + 458 * q, y = 172 - 80 * q - Math.sin(q * Math.PI) * 60;
+  for (var i = 1; i <= 6; i++) {
+    c.globalAlpha = 0.4 * (1 - i / 7); c.fillStyle = i % 2 ? col : '#ff7a1a';
+    c.beginPath(); c.arc(x - i * 16, y + i * 5, 14 - i * 1.6, 0, 6.3); c.fill();
+  }
+  c.globalAlpha = 1; demoBall(c, x, y, 15);
+  demoPlayerHead(c, 62, 168, 28);
+};
+DEMOS[1] = function (c, t, p, col) {
+  var q = Math.min(p / 0.5, 1);
+  var x = 120 + 458 * q, y = 172 - 70 * q;
+  for (var i = 1; i <= 5; i++) {
+    c.globalAlpha = 0.35 * (1 - i / 6); c.fillStyle = col;
+    c.beginPath(); c.arc(x - i * 14, y + i * 2, 12 - i * 1.4, 0, 6.3); c.fill();
+  }
+  c.globalAlpha = 1; demoBall(c, x, y, 15);
+  demoPlayerHead(c, 62, 168, 28);
+  [300, 440].forEach(function (fx) {
+    c.fillStyle = 'rgba(143,216,255,0.45)';
+    c.beginPath(); c.arc(fx, 158, 30, 0, 6.3); c.fill();
+    c.lineWidth = 4; c.strokeStyle = col; c.stroke();
+  });
+};
+DEMOS[2] = function (c, t, p, col) {
+  c.strokeStyle = col; c.lineWidth = 4;
+  c.beginPath(); c.arc(560, 120, 34 + Math.sin(t * 6) * 3, 0, 6.3); c.stroke();
+  c.lineWidth = 2; c.beginPath(); c.arc(560, 120, 22, 0, 6.3); c.stroke();
+  if (p < 0.3) demoBall(c, 150, 150, 15);
+  else if (p < 0.55) { var q = (p - 0.3) / 0.25; demoBall(c, 150 + 50 * q, 150 - 25 * q, 15 - 8 * q); }
+  else if (p < 0.8) { var q2 = (p - 0.55) / 0.25; demoBall(c, 520, 130 - q2 * 20, 7 + q2 * 8); }
+  else { var q3 = (p - 0.8) / 0.2; demoBall(c, 520 + q3 * 80, 110 - q3 * 30, 15); }
+  demoPlayerHead(c, 62, 168, 28);
+};
+DEMOS[3] = function (c, t, p, col) {
+  var q = Math.min(p / 0.7, 1);
+  var x = 140 + 438 * q, y = 178 - 80 * q - Math.sin(q * Math.PI) * 40;
+  for (var i = 0; i < 3; i++) {
+    c.globalAlpha = 0.3 + 0.2 * Math.sin(t * 5 + i); c.strokeStyle = col; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(140, 198 + i * 8); c.quadraticCurveTo(360, 60 - i * 16, 578, 98); c.stroke();
+  }
+  c.globalAlpha = 1;
+  for (var j = 1; j <= 5; j++) {
+    c.globalAlpha = 0.35 * (1 - j / 6); c.fillStyle = col;
+    c.beginPath(); c.arc(x - j * 14, y + j * 3, 12 - j, 0, 6.3); c.fill();
+  }
+  c.globalAlpha = 1; demoBall(c, x, y, 15);
+  demoPlayerHead(c, 62, 168, 28);
+};
+DEMOS[4] = function (c, t, p, col) {
+  c.strokeStyle = '#FDB913'; c.lineWidth = 5;
+  c.strokeRect(14, 70, 54, 126);
+  var wh = 150 * Math.min(p / 0.2, 1);
+  c.save(); c.globalAlpha = 0.85;
+  c.fillStyle = 'rgba(127,214,160,0.45)'; c.strokeStyle = col; c.lineWidth = 4;
+  c.beginPath(); c.rect(84, 196 - wh, 22, wh); c.fill(); c.stroke();
+  c.restore();
+  var q = p < 0.5 ? p / 0.5 : (p < 0.75 ? 1 - (p - 0.5) / 0.25 * 0.6 : 0.4 + (p - 0.75) * 0.8);
+  demoBall(c, 560 - 420 * q, 140, 15);
+  demoPlayerHead(c, 40, 180, 26);
+};
+DEMOS[5] = function (c, t, p, col) {
+  var q = Math.min(p / 0.7, 1);
+  var x = 90 + 440 * q, y = 150 - Math.sin(q * Math.PI) * 50;
+  for (var i = 1; i <= 6; i++) {
+    c.globalAlpha = 0.4 * (1 - i / 7); c.fillStyle = i % 2 ? col : '#FDB913';
+    c.beginPath(); c.arc(x - i * 24, y + i * 3, 26 - i * 2, 0, 6.3); c.fill();
+  }
+  c.globalAlpha = 1; c.fillStyle = col;
+  for (var k = 0; k < 3; k++) {
+    var ax = x - 70 - k * 24;
+    c.beginPath(); c.moveTo(ax, y - 14); c.lineTo(ax + 16, y); c.lineTo(ax, y + 14); c.lineTo(ax + 8, y); c.closePath(); c.fill();
+  }
+  demoPlayerHead(c, Math.min(x + 40, 590), y, 30);
+};
 function buildAbilityGrid() {
   var ids = Object.keys(ABILITIES);
   ids.forEach(function (id) {
@@ -752,7 +942,7 @@ function buildAbilityGrid() {
     card.type = 'button';
     card.className = 'ability-card';
     card.innerHTML =
-      '<span class="ab-icon">' + ab.icon + '</span>' +
+      '<span class="ab-icon"><img src="' + ab.img + '" alt="" data-fb="' + ab.icon + '" onerror="this.parentNode.textContent=this.dataset.fb"></span>' +
       '<span class="ab-name">' + ab.name + '</span>' +
       '<span class="ab-desc">' + ab.short + '</span>';
     card.addEventListener('click', function () {
@@ -760,6 +950,7 @@ function buildAbilityGrid() {
       sfx('click');
       config.ability = id;
       buildAbilityGrid();
+      startAbilityDemo(id);
     });
     abilityCards[id] = card;
     abilityGrid.appendChild(card);
@@ -773,6 +964,13 @@ function updateDiffButtons() {
   var btns = diffBtns.querySelectorAll('.diff-btn');
   for (var i = 0; i < btns.length; i++) {
     btns[i].classList.toggle('selected', btns[i].getAttribute('data-diff') === config.difficulty);
+  }
+}
+function updateSpeedButtons() {
+  if (!speedBtns) return;
+  var btns = speedBtns.querySelectorAll('.diff-btn');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('selected', btns[i].getAttribute('data-speed') === (config.ballSpeed || 'normal'));
   }
 }
 
@@ -795,6 +993,8 @@ function updateStartScreen() {
   targetInput.value = config.target;
   buildAbilityGrid();
   updateDiffButtons();
+  updateSpeedButtons();
+  startAbilityDemo(config.ability);
 }
 
 function checkOrientation() {
@@ -1059,6 +1259,26 @@ function retryMatch() {
   hideAllOverlays();
 }
 
+function skipMatch() {
+  if (!state) return;
+  var t = parseInt(targetInput.value, 10);
+  state.targetPoints = clamp(isNaN(t) ? 5 : t, 1, 999);
+  config.target = state.targetPoints;
+  state.scoreA = state.targetPoints;
+  state.scoreB = 0;
+  state.winner = 'A';
+  state.phase = 'win';
+  state.paused = false;
+  state.comment = null;
+  state.touches.clear();
+  state.keys = {};
+  if (winScore) winScore.textContent = state.scoreA + ' : ' + state.scoreB;
+  if (winStats) winStats.textContent = buildStatsText();
+  hideAllOverlays();
+  if (isLandscape()) winOverlay.classList.add('show');
+  sfx('win');
+  try { parent.postMessage({ type: 'game:win' }, '*'); } catch (e) {}
+}
 function pauseGame() {
   if (!state) return;
   if (activePhase() === false) return;
@@ -1111,6 +1331,10 @@ function updateTimers(dt) {
   if (state.saveCooldown > 0) state.saveCooldown -= dt;
   if (state.headSfxCooldown > 0) state.headSfxCooldown -= dt;
   if (state.bounceCooldown > 0) state.bounceCooldown -= dt;
+  if (state.superBanner) {
+    state.superBanner.t += dt;
+    if (state.superBanner.t >= state.superBanner.life) state.superBanner = null;
+  }
 }
 
 // ============================================================
@@ -1313,8 +1537,9 @@ function kickBallIfInRange(p) {
   if (dist < p.radius + b.radius + KICK_RANGE_EXTRA) {
     var relY = (b.y - p.y) / 100;
     var angle = clamp(-0.55 + relY * 0.4, -1.1, 0.2);
-    b.vx = Math.cos(angle) * KICK_FORCE * kdir;
-    b.vy = Math.sin(angle) * KICK_FORCE;
+    var bm = ballMul();
+    b.vx = Math.cos(angle) * KICK_FORCE * kdir * bm;
+    b.vy = Math.sin(angle) * KICK_FORCE * bm;
     p.kickTimer = 0;
     b.lastTouch = p;
     b.ghost = 0;
@@ -1344,9 +1569,10 @@ function trySuper(p) {
   if (p.frozen > 0) return;
   var ab = ABILITIES[p.ability];
   if (!ab) return;
-  if (ab.canUse && !ab.canUse(p)) return;
 
   p.superCharge = 0;
+  if (!p._sprite && typeof buildHeadSprite === "function") buildHeadSprite(p);
+  state.superBanner = { ab: ab, sprite: p._sprite || null, t: 0, life: 1.9 };
   if (p.team === 'A' && state.stats) state.stats.superA++;
   ab.use(p);
   spawnEffect('superring', p.x, p.y);
@@ -1359,8 +1585,9 @@ function doShot(p, speed, yFrac, type) {
   var goalY = GOAL_TOP + GOAL_HEIGHT * yFrac;
   var ang = Math.atan2(goalY - b.y, goalX - b.x);
 
-  b.vx = Math.cos(ang) * speed;
-  b.vy = Math.sin(ang) * speed;
+  var bm = ballMul();
+  b.vx = Math.cos(ang) * speed * bm;
+  b.vy = Math.sin(ang) * speed * bm;
   b.superTeam = p.team;
   b.superTimer = 1.4;
   b.superType = type;
@@ -1586,7 +1813,7 @@ function updateBall(dt) {
   if (b.homing > 0) {
     b.homing -= dt;
     var gx = b.homingTeam === 'A' ? VW - GOAL_DEPTH - 16 : GOAL_DEPTH + 16;
-    var gy = GOAL_TOP + GOAL_HEIGHT * 0.45;
+    var gy = GOAL_TOP + GOAL_HEIGHT * 0.28;
     var desired = Math.atan2(gy - b.y, gx - b.x);
     var cur = Math.atan2(b.vy, b.vx);
     var diff = desired - cur;
@@ -1636,9 +1863,11 @@ function updateBall(dt) {
   }
 
   var spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-  if (spd > BALL_MAX_SPEED) {
-    b.vx *= BALL_MAX_SPEED / spd;
-    b.vy *= BALL_MAX_SPEED / spd;
+  var maxSpd = BALL_MAX_SPEED * ballMul();
+  if (b.superType === 'rocket' || b.superType === 'ice' || b.superType === 'tp' || b.superType === 'magnet') maxSpd *= 1.8;
+  if (spd > maxSpd) {
+    b.vx *= maxSpd / spd;
+    b.vy *= maxSpd / spd;
   }
 }
 
@@ -1951,6 +2180,7 @@ function render() {
     }
     if (state.phase === 'countdown') drawCountdown();
     if (state.phase === 'goal') drawGoalBanner();
+    if (state.superBanner) drawSuperBanner();
   }
 
   drawVignette();
@@ -2651,6 +2881,64 @@ function drawCountdown() {
   ctx.restore();
 }
 
+function drawSuperBanner() {
+  var sb = state && state.superBanner;
+  if (!sb) return;
+  var inA = clamp(sb.t / 0.16, 0, 1);
+  var outA = clamp((sb.life - sb.t) / 0.35, 0, 1);
+  var a = Math.min(inA, outA);
+  if (a <= 0) return;
+  var ab = sb.ab || {};
+  var col = ab.color || '#FDB913';
+  var w = 560, h = 96;
+  var cx = VW / 2;
+  var cy = 96 - (1 - inA) * 60;
+  var x0 = cx - w / 2, y0 = cy - h / 2, r = h / 2;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0);
+  ctx.lineTo(x0 + w - r, y0);
+  ctx.arc(x0 + w - r, cy, r, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(x0 + r, y0 + h);
+  ctx.arc(x0 + r, cy, r, Math.PI / 2, Math.PI * 1.5);
+  ctx.closePath();
+  var g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+  g.addColorStop(0, 'rgba(0,12,30,0.88)');
+  g.addColorStop(0.5, 'rgba(0,16,40,0.94)');
+  g.addColorStop(1, 'rgba(0,12,30,0.88)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = col;
+  ctx.stroke();
+  var hx = x0 + r + 6, hy = cy, hr = r - 12;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+  ctx.clip();
+  if (sb.sprite) {
+    ctx.drawImage(sb.sprite, hx - hr, hy - hr, hr * 2, hr * 2);
+  } else {
+    ctx.fillStyle = col;
+    ctx.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = col;
+  ctx.stroke();
+  ctx.font = 'bold 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = col;
+  ctx.shadowBlur = 16;
+  ctx.fillText(ab.name || '', cx + 44, cy + 2);
+  ctx.restore();
+}
+
 function drawGoalBanner() {
   var t = 1 - state.goalTimer / 2.4;
   ctx.save();
@@ -2881,6 +3169,18 @@ window.addEventListener('keyup', function (e) {
   state.keys[e.code] = false;
 });
 
+function tryFullscreen() {
+  try {
+    if (window.top === window && !document.fullscreenElement) {
+      var el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(function () {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(function () {});
+    }
+  } catch (e) {}
+}
 function getVirtual(clientX, clientY) {
   var rect = canvas.getBoundingClientRect();
   return screenToVirtual(clientX - rect.left, clientY - rect.top);
@@ -2925,6 +3225,14 @@ canvas.addEventListener('pointerdown', function (e) {
   }
   var key = buttonAt(v.x, v.y);
   if (key) state.touches.set(e.pointerId, key);
+  if (key === 'super' || key === 'kick') {
+    var hum = null;
+    state.players.forEach(function (p) { if (p.isPlayer) hum = p; });
+    if (hum) {
+      if (key === 'super') trySuper(hum);
+      else tryKick(hum);
+    }
+  }
 });
 
 canvas.addEventListener('pointerup', function (e) {
@@ -2943,6 +3251,7 @@ canvas.addEventListener('pointerout', function (e) {
 startBtn.addEventListener('click', function () {
   ensureAudio();
   sfx('click');
+  tryFullscreen();
   startMatch();
 });
 
@@ -2955,10 +3264,22 @@ retryBtn.addEventListener('click', function () {
 continueBtn.addEventListener('click', function () {
   ensureAudio();
   sfx('click');
+  tryFullscreen();
   resumeGame();
 });
 
 continueMenuBtn.addEventListener('click', function () {
+  ensureAudio();
+  sfx('click');
+  backToMenu();
+});
+if (skipBtn) skipBtn.addEventListener('click', function () {
+  ensureAudio();
+  sfx('click');
+  tryFullscreen();
+  skipMatch();
+});
+if (winMenuBtn) winMenuBtn.addEventListener('click', function () {
   ensureAudio();
   sfx('click');
   backToMenu();
@@ -2985,6 +3306,20 @@ muteBtn.addEventListener('click', function () {
         sfx('click');
         config.difficulty = btn.getAttribute('data-diff');
         updateDiffButtons();
+      });
+    })(btns[i]);
+  }
+})();
+(function () {
+  if (!speedBtns) return;
+  var btns = speedBtns.querySelectorAll('.diff-btn');
+  for (var i = 0; i < btns.length; i++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        ensureAudio();
+        sfx('click');
+        config.ballSpeed = btn.getAttribute('data-speed');
+        updateSpeedButtons();
       });
     })(btns[i]);
   }
@@ -3030,6 +3365,9 @@ function applyConfig(cfg) {
   }
   if (cfg.ability && ABILITIES[cfg.ability]) {
     config.ability = cfg.ability;
+  }
+  if (cfg.ballSpeed && BALL_SPEED_MULT[cfg.ballSpeed]) {
+    config.ballSpeed = cfg.ballSpeed;
   }
 }
 

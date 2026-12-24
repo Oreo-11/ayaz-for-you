@@ -17,7 +17,7 @@
     overlay.style.cssText =
       'position:fixed;inset:0;z-index:1001;display:none;background:#000;';
     frame = document.createElement('iframe');
-    frame.id = 'gameHostFrame';
+    frame.id = 'gameHostFrame'; frame.allowFullscreen = true;
     frame.setAttribute('allow', 'autoplay; fullscreen');
     frame.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;border:0;';
@@ -29,6 +29,9 @@
     var r = currentResolve; currentResolve = null; currentId = null;
     if (overlay) overlay.style.display = 'none';
     if (frame) frame.src = 'about:blank';
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+    } catch (e) {}
     if (r) r(result);
   }
 
@@ -61,6 +64,11 @@
         currentResolve = resolve;
         currentId = id;
         overlay.style.display = 'block';
+        frame.setAttribute('allowfullscreen', '');
+        try {
+          if (overlay.requestFullscreen) overlay.requestFullscreen().catch(function () {});
+          else if (overlay.webkitRequestFullscreen) overlay.webkitRequestFullscreen();
+        } catch (e) {}
         frame.src = GAMES_BASE + id + '/game.html?ts=' + Date.now();
       });
     },

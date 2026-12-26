@@ -669,7 +669,7 @@ function letteringNow() {
     var fy = (tn.hasY && tn.y > 0.001) ? tn.y : (oc ? oc.cy / m.h : 0.5);
 
     var sizeF = clamp(num(tn.size, 96) / 96, 0.12, 2.4);
-    var ls = num(state.cover && state.cover.scale, 100) / 100;
+    var ls = num(state.cover && state.cover.scale, 130) / 100;
     if (!(ls > 0.05)) ls = 1;
 
     var safeW = Math.max(10, (sf.x1 - sf.x0) * m.w);

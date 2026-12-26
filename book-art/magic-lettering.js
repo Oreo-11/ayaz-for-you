@@ -156,40 +156,56 @@
   }
 
   /* ── шрифт → контуры ─────────────────────────────── */
-  function fontToContours(font, text, fontSize, tracking) {
+  function fontToContours(font, text, fontSize, tracking, lineGap) {
     var contours = [];
     var missing = [];
     var scale = fontSize / (font.unitsPerEm || 1000);
-    var x = 0;
     var letterCount = 0;
-    var chars = Array.from(String(text));
-
-    for (var ci = 0; ci < chars.length; ci++) {
-      var ch = chars[ci];
-      if (ch === " " || ch === "\u00A0") {
-        var sp = font.charToGlyph(" ");
-        var adv = sp ? (sp.advanceWidth * scale) : (fontSize * 0.3);
-        x += adv + tracking * 2;
-        continue;
+    var lg = (typeof lineGap === "number" && isFinite(lineGap) && lineGap > 0.5) ? lineGap : 1.18;
+    var lines = String(text == null ? "" : text).replace(/\r/g, "").split("\n");
+    function measureLine(line) {
+      var chars = Array.from(line);
+      var x = 0;
+      var items = [];
+      for (var ci = 0; ci < chars.length; ci++) {
+        var ch = chars[ci];
+        if (ch === " " || ch === "\u00A0") {
+          var sp = font.charToGlyph(" ");
+          var adv = sp ? (sp.advanceWidth * scale) : (fontSize * 0.3);
+          x += adv + tracking * 2;
+          continue;
+        }
+        var glyph = font.charToGlyph(ch);
+        if (!glyph || glyph.index === 0) {
+          missing.push(ch);
+          x += fontSize * 0.3;
+          continue;
+        }
+        items.push({ glyph: glyph, ch: ch, x: x });
+        letterCount++;
+        x += glyph.advanceWidth * scale + tracking;
       }
-      var glyph = font.charToGlyph(ch);
-      if (!glyph || glyph.index === 0) {
-        missing.push(ch);
-        x += fontSize * 0.3;
-        continue;
-      }
-      var path = glyph.getPath(x, 0, fontSize);
-      var d = path.toPathData(2);
-      var parts = splitContours(d);
-      for (var i = 0; i < parts.length; i++) {
-        contours.push({ d: parts[i], glyph: ch, contourIndex: i });
-      }
-      letterCount++;
-      x += glyph.advanceWidth * scale + tracking;
+      return { items: items, width: Math.max(0, x - tracking) };
     }
-    return { contours: contours, totalWidth: x - tracking, missing: missing, letterCount: letterCount };
+    var measured = lines.map(measureLine);
+    var maxW = 0;
+    measured.forEach(function (m) { if (m.width > maxW) maxW = m.width; });
+    for (var li = 0; li < measured.length; li++) {
+      var ln = measured[li];
+      var x0 = (maxW - ln.width) / 2;
+      var yBase = li * fontSize * lg;
+      for (var k = 0; k < ln.items.length; k++) {
+        var it = ln.items[k];
+        var path = it.glyph.getPath(x0 + it.x, yBase, fontSize);
+        var d = path.toPathData(2);
+        var parts = splitContours(d);
+        for (var q = 0; q < parts.length; q++) {
+          contours.push({ d: parts[q], glyph: it.ch, contourIndex: q, line: li });
+        }
+      }
+    }
+    return { contours: contours, totalWidth: maxW, missing: missing, letterCount: letterCount, lines: lines.length };
   }
-
   /* ── композитор ──────────────────────────────────── */
   function composeFont(font, text, o) {
     o = o || {};
@@ -198,7 +214,7 @@
     var tracking = num(o.tracking, 20);
     var continuous = !!o.continuous;
 
-    var r = fontToContours(font, text, fontSize, tracking);
+    var r = fontToContours(font, text, fontSize, tracking, num(o.lineGap, 1.18));
     var contours = r.contours;
 
     if (!contours.length) {

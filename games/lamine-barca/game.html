@@ -578,6 +578,8 @@ var loseOverlay = document.getElementById('loseOverlay');
 var startSubtitle = document.getElementById('startSubtitle');
 var teamInfo = document.getElementById('teamInfo');
 var targetInput = document.getElementById('targetInput');
+var targetDirty = false;
+targetInput.addEventListener('input', function () { targetDirty = true; });
 var startBtn = document.getElementById('startBtn');
 var continueBtn = document.getElementById('continueBtn');
 var continueMenuBtn = document.getElementById('continueMenuBtn');
@@ -990,7 +992,7 @@ function updateStartScreen() {
     '<div class="team-col"><b>' + tA.name + '</b>' + teamPlayersHtml(tA) + '</div>' +
     '<div class="vs">VS</div>' +
     '<div class="team-col"><b>' + tB.name + '</b>' + teamPlayersHtml(tB) + '</div>';
-  targetInput.value = config.target;
+  if (!targetDirty) targetInput.value = config.target;
   buildAbilityGrid();
   updateDiffButtons();
   updateSpeedButtons();
@@ -1234,6 +1236,7 @@ function startMatch() {
   if (!state) return;
   var t = parseInt(targetInput.value, 10);
   config.target = clamp(isNaN(t) ? 5 : t, 1, 999);
+  targetDirty = false;
   buildMatch();
   state.targetPoints = config.target;
   state.paused = false;
